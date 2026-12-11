@@ -1,11 +1,11 @@
 # План задач: модуль «ядро студии» (Фаза 1)
 
-> **Версия:** 1.13.0
+> **Версия:** 1.14.0
 > **Дата:** 2026-12-11
 > **Роль:** TechLead
 > **Входы:** `doc/requirements/studio.md` (approved, v0.11.0), `doc/requirements/profile.md` (approved, v0.5.0), `doc/requirements/attendance.md`, `balance.md`, `achievements.md` (approved, v1.0.0), `doc/requirements/groups.md` (approved, v1.0.1), `doc/architecture.md` v1.8.0 + §15, `doc/contracts.md` v1.6.0 + §11, `doc/design-guide.md` v0.2.0 (draft)
-> **Ветка:** `main` (после PR #11)
-> **Статус:** M0–M17 выполнены. Фаза 1 закрыта (M0–M15), Фаза 2 реализована (**M16**) и техдолг закрыт (**M17**: BAL-7, отдельный комментарий отзыва, сборка клиента). Открыта только ручная приёмка UI (D7).
+> **Ветка:** `feature/yc-deploy` (деплой-план и prod-конфиг; PR в `main`)
+> **Статус:** M0–M17 выполнены. Фаза 1 закрыта (M0–M15), Фаза 2 реализована (**M16**), техдолг закрыт (**M17**). Предложен **M18** — автоматизация деплоя в Yandex Cloud (T-98…T-111), ждёт подтверждения решений D1–D6. Открыта ручная приёмка UI (D7).
 
 ## 1. Текущее состояние
 
@@ -499,6 +499,33 @@ T-78 после T-76 (права) — можно параллельно с T-77.
 (`postgres:18-alpine`), наборы **84/84**, `tsc` 0/0, eslint 0, `pnpm -C client build` 0.
 Локальный PostgreSQL-сервис неработоспособен (см. §1); боевая БД требует применения 011.
 
+### 4.17. M18. Автоматизация деплоя в Yandex Cloud — предложено 2026-12-11
+
+Основание: `deploy/yc/AUTOMATION.md`, план — `doc/tasks/deploy-plan.md`. Текущий стенд поднят
+вручную (ВМ + Docker Compose + Managed PostgreSQL, `http://51.250.88.255`); IaC и CI/CD отсутствуют.
+
+| ID | Задача | Файлы | Готово, когда | Роль |
+|---|---|---|---|---|
+| **T-98** | Terraform: сеть, SG, IP, ВМ, Managed PG (`btree_gist`), импорт текущих ресурсов, remote state | `deploy/terraform/**` | `plan` после импорта пустой; `apply` с нуля поднимает эквивалент | DevOps |
+| **T-99** | Terraform: Container Registry, IAM (SA pusher/puller), Lockbox, Cloud DNS | `deploy/terraform/*` | registry/секрет/DNS управляются кодом | DevOps |
+| **T-100** | CI на PR: typecheck, lint, prettier, тесты с PostgreSQL, client build, docker build | `.github/workflows/ci.yml` | зелёный CI ≤ 10 мин, красный блокирует мерж | DevOps + QA |
+| **T-101** | cloud-init + systemd: Docker, лимиты логов, swap, автозапуск стека | `deploy/yc/cloud-init.yaml`, `deploy/systemd/*` | пересозданная ВМ поднимает стенд без ручных шагов | DevOps |
+| **T-102** | Lockbox на ВМ: получение секрета при старте, генерация `.env` | `deploy/yc/fetch-secrets.sh` | секретов нет в git; ротация без правки файлов | DevOps |
+| **T-103** | CD: buildx → registry → деплой → health-gate → авто-rollback | `.github/workflows/deploy.yml`, `scripts/*` | мерж выкатывает автоматически; сбой health откатывает | DevOps |
+| **T-104** | `/ready` (ping БД), pino-логгер, валидация env, healthcheck по `/ready` | `server/src/app.ts`, `config.ts` | `/ready` 503 при недоступной БД; логи JSON | Backend |
+| **T-105** | Миграции: advisory lock, отдельный migrate-шаг, бэкап перед миграцией | `server/src/db/migrate.ts` | параллельные запуски сериализуются | Backend |
+| **T-106** | SSL к PG явно (`DB_SSL_CA`), отказ от неявной семантики `sslmode` | `server/src/db/pool.ts` | verify-full по CA; совместимость с pg v9 | Backend |
+| **T-107** | Домен и TLS: DNS-запись, домен в Caddy, HTTPS/HSTS, редирект | `deploy/Caddyfile.prod` | валидный HTTPS, автопродление | DevOps |
+| **T-108** | Наблюдаемость: Cloud Logging, метрики, алерты (health, CPU, диск, 5xx) | конфиг агента/алертов | алерт о падении ≤ 5 мин | DevOps |
+| **T-109** | Бэкапы и DR: ретенция PG, снапшоты диска, restore drill | terraform, `doc/deploy/DR.md` | restore выполнен, RTO/RPO зафиксированы | DevOps + QA |
+| **T-110** | Безопасность: rate limit, заголовки/CSP, SSH через bastion, сканы образов | Caddy/Fastify, CI | перебор ограничен, 22 не открыт миру | Security |
+| **T-111** | Ops: `Makefile`, deploy/rollback/smoke, ADR, бюджет-алерты | `Makefile`, `scripts/*`, `doc/deploy/*` | `make deploy/rollback/smoke` работают | DevOps |
+
+**Порядок:** T-98 → T-99 → T-103; T-100, T-101, T-104 параллельно; T-102 и T-107 после T-99;
+T-105 и T-106 независимы; T-108/T-109 после T-98/T-101; T-110/T-111 после T-103.
+**Статус:** ⏳ предложено 2026-12-11, ждёт подтверждения решений D1–D6 (домен, квоты, staging,
+SSH-модель, допустимость простоя, судьба текущего стенда).
+
 ## 5. Граф зависимостей
 
 ```
@@ -541,6 +568,7 @@ M14: T-74 → T-76; T-75 после T-74; T-77 после T-74/T-75; T-78 пос
 M15: T-80 → T-81 → T-82; T-83 → T-84; T-85 после T-81; T-86 → T-87 последними
 M16: T-88 → T-89 → T-90 → T-91; T-92/T-93 после соответствующих API; T-94 после T-89…T-91
 M17: T-96 и T-97 независимы
+M18: T-98 → T-99 → T-103; T-100/T-101/T-104 параллельно; T-105/T-106 независимы
 ```
 
 ## 6. Заблокированные задачи (не ставить в работу)
@@ -587,4 +615,6 @@ M17: T-96 и T-97 независимы
     Точка остановки — `HANDOFF.md`.
 15. M17 — техдолг M16: T-95 (сборка клиента), T-96 (BAL-7), T-97 (комментарий отзыва).
     ✅ выполнены 2026-12-11 (миграция 011, наборы 84/84, `tsc` 0/0, eslint 0, `pnpm -C client build` 0).
+16. M18 — автоматизация деплоя в Yandex Cloud: T-98…T-111. ⏳ предложено 2026-12-11,
+    ждёт подтверждения; план — `doc/tasks/deploy-plan.md`.
 
