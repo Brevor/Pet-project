@@ -39,6 +39,7 @@ curl http://localhost:8080/health
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/health` | живость сервиса, без авторизации |
+| GET | `/ready` | готовность: ping БД, 503 при недоступности |
 | POST | `/api/v1/auth/register` | регистрация: `email`, `password` (≥ 8), `displayName?` |
 | POST | `/api/v1/auth/login` | вход, возвращает JWT |
 | GET | `/api/v1/me` | профиль и членства с ролями |

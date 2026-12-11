@@ -8,6 +8,7 @@
 Интернет → 51.250.88.255:80 → Caddy (web)
                                  ├─ /            → client/dist
                                  ├─ /health      → proxy → api:3000
+                                 ├─ /ready       → proxy → api:3000
                                  └─ /api/*       → proxy → api:3000
 api → Yandex Managed PostgreSQL (TLS, порт 6432)
 api → volume uploads (аватары)
@@ -82,6 +83,7 @@ sudo docker compose -f docker-compose.prod.yml up -d --build
 
 ```bash
 curl -s http://127.0.0.1/health          # {"status":"ok"}
+curl -s http://127.0.0.1/ready           # {"status":"ready","checks":{"database":"ok"}}
 sudo docker compose -f docker-compose.prod.yml ps
 sudo docker compose -f docker-compose.prod.yml logs --tail=50 api
 ```
