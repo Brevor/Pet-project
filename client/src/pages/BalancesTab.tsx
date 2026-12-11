@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { pluralLessons } from '../format';
-import type { Member } from '../types';
+import type { StudentBalance } from '../types';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Card';
 import { Field } from '../ui/Field';
@@ -19,8 +19,7 @@ export function BalancesTab({
   canManage: boolean;
   timeZone: string;
 }) {
-  const [students, setStudents] = useState<Member[]>([]);
-  const [balances, setBalances] = useState<Record<string, number>>({});
+  const [students, setStudents] = useState<StudentBalance[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -35,19 +34,9 @@ export function BalancesTab({
   const [fieldError, setFieldError] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
-    const list = await api<{ items: Member[] }>(`/studios/${studioId}/members?role=student`);
-    const studentList = list.items.filter((item) => item.roles.includes('student'));
-    const pairs = await Promise.all(
-      studentList.map(async (student) => {
-        const data = await api<{ balance: number }>(
-          `/studios/${studioId}/students/${student.membershipId}/balance`
-        );
-        return [student.membershipId, data.balance] as const;
-      })
-    );
-    setStudents(studentList);
-    setBalances(Object.fromEntries(pairs));
-    setStudentId((current) => current || (studentList[0]?.membershipId ?? ''));
+    const data = await api<{ items: StudentBalance[] }>(`/studios/${studioId}/balances`);
+    setStudents(data.items);
+    setStudentId((current) => current || (data.items[0]?.membershipId ?? ''));
   }, [studioId]);
 
   useEffect(() => {
@@ -136,7 +125,7 @@ export function BalancesTab({
               </thead>
               <tbody>
                 {students.map((student) => {
-                  const balance = balances[student.membershipId] ?? 0;
+                  const balance = student.balance;
                   return (
                     <tr key={student.membershipId} className="border-t border-line">
                       <td className="table-td font-medium text-ink">

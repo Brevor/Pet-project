@@ -548,3 +548,46 @@ test('баланс: срок действия пакета и порядок с�
   const fifoBalance = await readBalance(fixture.ownerToken, fixture.studioId, fifo.membershipId);
   assert.equal(fifoBalance.json().balance, 5);
 });
+
+test('баланс: список учеников с остатком (BAL-7)', { skip }, async () => {
+  const fixture = await setup();
+  const second = await addStudent(fixture);
+  const topup = await topUp(
+    fixture.ownerToken,
+    fixture.studioId,
+    fixture.student.membershipId,
+    4
+  );
+  assert.equal(topup.statusCode, 201, topup.body);
+
+  const list = await requireApp().inject({
+    method: 'GET',
+    url: `/api/v1/studios/${fixture.studioId}/balances`,
+    headers: auth(fixture.ownerToken)
+  });
+  assert.equal(list.statusCode, 200, list.body);
+
+  const items = list.json().items as Array<{ membershipId: string; balance: number }>;
+  const first = items.find((item) => item.membershipId === fixture.student.membershipId);
+  const other = items.find((item) => item.membershipId === second.membershipId);
+  assert.equal(first?.balance, 4);
+  assert.equal(other?.balance, 0);
+  assert.ok(!items.some((item) => item.membershipId === fixture.teacher.membershipId));
+
+  const asStudent = await requireApp().inject({
+    method: 'GET',
+    url: `/api/v1/studios/${fixture.studioId}/balances`,
+    headers: auth(fixture.student.token)
+  });
+  assert.equal(asStudent.statusCode, 403);
+  assert.equal(asStudent.json().error.code, 'FORBIDDEN');
+
+  const foreign = await registerUser();
+  const foreignStudioId = await createStudio(foreign.token);
+  const foreignList = await requireApp().inject({
+    method: 'GET',
+    url: `/api/v1/studios/${foreignStudioId}/balances`,
+    headers: auth(fixture.ownerToken)
+  });
+  assert.equal(foreignList.statusCode, 403);
+});

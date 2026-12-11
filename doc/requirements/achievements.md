@@ -34,7 +34,8 @@
 - `achievements`: `studio_id`, `name`, `description`, `event_date` (nullable), `archived`,
   `created_by`, `created_at`; уникальный индекс `(studio_id, lower(name))`.
 - `student_achievements`: `studio_id`, `achievement_id`, `membership_id`, `awarded_by`,
-  `awarded_at`, `comment`, `revoked_at`, `revoked_by`; уникальность `(achievement_id, membership_id)`
+  `awarded_at`, `comment`, `revoked_at`, `revoked_by`, `revoke_comment` (миграция 011 — причина
+  отзыва хранится отдельно от комментария выдачи); уникальность `(achievement_id, membership_id)`
   среди не отозванных; составные FK по `studio_id`.
 - Схема БД меняется → Decision Gate, миграция — Architect.
 - Права: `achievements.write` (owner, admin, curator); чтение — staff по `members.list`, ученик — свои.

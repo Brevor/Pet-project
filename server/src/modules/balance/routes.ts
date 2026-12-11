@@ -5,7 +5,7 @@ import { AppError, errorBody } from '../../errors';
 import { currentUserId, requireAccess } from '../access/guard';
 import { can } from '../access/rbac';
 import { findMembership } from '../members/repository';
-import { computeBalance, listBalanceOperations, topUp } from './repository';
+import { computeBalance, listBalanceOperations, listStudentBalances, topUp } from './repository';
 
 const topupBody = z.object({
   lessons: z.number().int().min(1).max(999),
@@ -49,6 +49,21 @@ export async function balanceRoutes(
   options: { pool: Pool }
 ): Promise<void> {
   const { pool } = options;
+
+  app.get(
+    '/studios/:studioId/balances',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const membership = await requireAccess(pool, request, reply, 'balance.read');
+      if (!membership) return;
+      if (!isStaff(membership.roles)) {
+        return forbidden(reply, 'Список балансов доступен сотрудникам студии');
+      }
+
+      const items = await listStudentBalances(pool, membership.studioId);
+      return { items, total: items.length };
+    }
+  );
 
   app.get(
     '/studios/:studioId/students/:membershipId/balance',

@@ -604,7 +604,7 @@ owner: остальные роли получают `403 NOT_A_MEMBER` на вс
 
 ## 11. Фаза 2 (группы, посещаемость, баланс, достижения)
 
-Требования: groups 1.0.1, attendance 1.0.0, balance 1.0.0, achievements 1.0.0; схема — миграция 010.
+Требования: groups 1.0.1, attendance 1.0.0, balance 1.0.0, achievements 1.0.0; схема — миграции 010–011.
 
 - Группы: `GET/POST /studios/{id}/courses/{courseId}/groups`, `PATCH/DELETE .../groups/{groupId}`,
   `POST/DELETE .../groups/{groupId}/members`; право `courses.write`; коды 409 `GROUP_NAME_TAKEN`,
@@ -617,6 +617,10 @@ owner: остальные роли получают `403 NOT_A_MEMBER` на вс
 - Баланс: `GET .../students/{membershipId}/balance`, `GET .../balance/operations`,
   `POST .../balance/topups` (owner/admin, `balance.write`); чтение `balance.read` (owner, admin,
   curator, ученик — свой); списание/возврат — в транзакции отметки.
+  **Список учеников с остатком (BAL-7, с M17):** `GET /studios/{id}/balances` → `{ items: [{ membershipId,
+  displayName, email, balance }], total }`; доступ — staff с `balance.read`, ученик → 403.
 - Достижения: `GET/POST /studios/{id}/achievements`, `PATCH/DELETE .../achievements/{id}`,
-  `POST /studios/{id}/students/{membershipId}/achievements`, `DELETE .../achievements/{awardId}`;
-  право `achievements.write` (owner, admin, curator); коды 409 `ACHIEVEMENT_NAME_TAKEN`, `ALREADY_AWARDED`.
+  `POST /studios/{id}/students/{membershipId}/achievements`, `DELETE .../achievements/{awardId}`
+  (тело `{ reason?: string }`); право `achievements.write` (owner, admin, curator); коды 409
+  `ACHIEVEMENT_NAME_TAKEN`, `ALREADY_AWARDED`. В ответах выдачи `comment` — комментарий выдачи,
+  `revokedComment` — причина отзыва (миграция 011); они не перезаписывают друг друга.

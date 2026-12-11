@@ -104,6 +104,9 @@ export function AchievementsTab({
                   {item.revokedAt ? ` · отозвано ${formatDate(item.revokedAt, timeZone)}` : ''}
                 </p>
                 {item.comment && <p className="mt-1 text-xs text-faint">«{item.comment}»</p>}
+                {item.revokedAt && item.revokedComment && (
+                  <p className="mt-1 text-xs text-faint">Причина отзыва: «{item.revokedComment}»</p>
+                )}
               </li>
             ))}
           </ul>

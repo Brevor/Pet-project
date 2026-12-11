@@ -384,7 +384,8 @@ test('достижения: выдача, отзыв и карточка уче�
   });
   assert.equal(history.json().total, 1);
   assert.ok(history.json().items[0].revokedAt);
-  assert.equal(history.json().items[0].comment, 'выдано ошибочно');
+  assert.equal(history.json().items[0].comment, 'Так держать');
+  assert.equal(history.json().items[0].revokedComment, 'выдано ошибочно');
 
   const studentHistory = await requireApp().inject({
     method: 'GET',
