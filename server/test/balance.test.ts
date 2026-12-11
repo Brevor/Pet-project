@@ -171,7 +171,9 @@ async function addToGroup(
 
 async function addStudent(fixture: Fixture): Promise<Person> {
   const user = await registerUser();
-  const membershipId = await addMember(fixture.ownerToken, fixture.studioId, user.email, ['student']);
+  const membershipId = await addMember(fixture.ownerToken, fixture.studioId, user.email, [
+    'student'
+  ]);
   return { token: user.token, membershipId, email: user.email };
 }
 
@@ -225,7 +227,14 @@ async function insertSession(
     `INSERT INTO class_sessions (studio_id, course_id, room_id, teacher_membership_id, starts_at, ends_at)
      VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5), now() + make_interval(mins => $5 + $6))
      RETURNING id`,
-    [fixture.studioId, fixture.courseId, fixture.roomId, fixture.teacher.membershipId, offsetMinutes, durationMin]
+    [
+      fixture.studioId,
+      fixture.courseId,
+      fixture.roomId,
+      fixture.teacher.membershipId,
+      offsetMinutes,
+      durationMin
+    ]
   );
   return rows[0]!.id;
 }
@@ -241,10 +250,16 @@ test('баланс: начисление пакета, остаток и ист�
   assert.equal(initial.statusCode, 200, initial.body);
   assert.equal(initial.json().balance, 0);
 
-  const topup = await topUp(fixture.ownerToken, fixture.studioId, fixture.student.membershipId, 12, {
-    comment: 'ноябрь',
-    expiresInMonths: 1
-  });
+  const topup = await topUp(
+    fixture.ownerToken,
+    fixture.studioId,
+    fixture.student.membershipId,
+    12,
+    {
+      comment: 'ноябрь',
+      expiresInMonths: 1
+    }
+  );
   assert.equal(topup.statusCode, 201, topup.body);
   const topupBody = JSON.parse(topup.body);
   assert.equal(topupBody.balance, 12);
@@ -254,7 +269,11 @@ test('баланс: начисление пакета, остаток и ист�
   assert.match(topupBody.operation.expiresOn, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(topupBody.operation.createdByName);
 
-  const after = await readBalance(fixture.ownerToken, fixture.studioId, fixture.student.membershipId);
+  const after = await readBalance(
+    fixture.ownerToken,
+    fixture.studioId,
+    fixture.student.membershipId
+  );
   assert.equal(after.json().balance, 12);
 
   const studentBalance = await readBalance(
@@ -469,11 +488,7 @@ test('баланс: списание, идемпотентность и возв
   assert.equal(denied.statusCode, 409);
   assert.equal(denied.json().error.code, 'NO_LESSONS_LEFT');
 
-  const brokeBalance = await readBalance(
-    fixture.ownerToken,
-    fixture.studioId,
-    broke.membershipId
-  );
+  const brokeBalance = await readBalance(fixture.ownerToken, fixture.studioId, broke.membershipId);
   assert.equal(brokeBalance.json().balance, 0);
 
   const roster = await requireApp().inject({
@@ -552,12 +567,7 @@ test('баланс: срок действия пакета и порядок с�
 test('баланс: список учеников с остатком (BAL-7)', { skip }, async () => {
   const fixture = await setup();
   const second = await addStudent(fixture);
-  const topup = await topUp(
-    fixture.ownerToken,
-    fixture.studioId,
-    fixture.student.membershipId,
-    4
-  );
+  const topup = await topUp(fixture.ownerToken, fixture.studioId, fixture.student.membershipId, 4);
   assert.equal(topup.statusCode, 201, topup.body);
 
   const list = await requireApp().inject({

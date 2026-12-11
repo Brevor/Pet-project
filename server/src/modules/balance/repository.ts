@@ -51,10 +51,7 @@ function balanceFromLedger(rows: LedgerRow[], today: string): number {
     needed = consume(valid, needed);
 
     if (needed > 0) {
-      consume(
-        packs.filter((pack) => pack.remaining > 0).sort(byExpiry),
-        needed
-      );
+      consume(packs.filter((pack) => pack.remaining > 0).sort(byExpiry), needed);
     }
   }
 
@@ -178,11 +175,7 @@ function isExpired(pack: Pack, today: string): boolean {
   return pack.expiresOn !== null && pack.expiresOn < today;
 }
 
-async function lockMembership(
-  db: Db,
-  studioId: string,
-  membershipId: string
-): Promise<void> {
+async function lockMembership(db: Db, studioId: string, membershipId: string): Promise<void> {
   const { rowCount } = await db.query(
     `SELECT id FROM memberships WHERE studio_id = $1 AND id = $2 FOR UPDATE`,
     [studioId, membershipId]
@@ -210,10 +203,7 @@ export interface AttendanceBalanceInput {
 }
 
 /** Списывает занятие за сеанс; вызывается внутри транзакции отметки. */
-export async function chargeAttendanceLesson(
-  db: Db,
-  input: AttendanceBalanceInput
-): Promise<void> {
+export async function chargeAttendanceLesson(db: Db, input: AttendanceBalanceInput): Promise<void> {
   await lockMembership(db, input.studioId, input.membershipId);
   const net = await sessionBalance(db, input.studioId, input.membershipId, input.sessionId);
   if (net < 0) {

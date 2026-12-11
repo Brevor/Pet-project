@@ -44,10 +44,7 @@ async function findStudent(pool: Pool, studioId: string, membershipId: string) {
   return target;
 }
 
-export async function balanceRoutes(
-  app: FastifyInstance,
-  options: { pool: Pool }
-): Promise<void> {
+export async function balanceRoutes(app: FastifyInstance, options: { pool: Pool }): Promise<void> {
   const { pool } = options;
 
   app.get(
@@ -112,7 +109,9 @@ export async function balanceRoutes(
       if (!parsed.success) {
         return reply
           .code(422)
-          .send(errorBody('VALIDATION', 'Некорректные параметры', { fields: fieldErrors(parsed.error) }));
+          .send(
+            errorBody('VALIDATION', 'Некорректные параметры', { fields: fieldErrors(parsed.error) })
+          );
       }
 
       return await listBalanceOperations(
@@ -144,9 +143,11 @@ export async function balanceRoutes(
 
       const parsed = topupBody.safeParse(request.body);
       if (!parsed.success) {
-        return reply
-          .code(422)
-          .send(errorBody('VALIDATION', 'Некорректные данные пакета', { fields: fieldErrors(parsed.error) }));
+        return reply.code(422).send(
+          errorBody('VALIDATION', 'Некорректные данные пакета', {
+            fields: fieldErrors(parsed.error)
+          })
+        );
       }
 
       const actorUserId = currentUserId(request);
