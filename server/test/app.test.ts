@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Pool } from 'pg';
 import { buildApp } from '../src/app';
 import { AppError } from '../src/errors';
 
@@ -9,6 +10,44 @@ test('GET /health отвечает 200 и status ok', async () => {
 
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.json(), { status: 'ok' });
+
+  await app.close();
+});
+
+test('GET /ready без пула БД отвечает 503', async () => {
+  const app = buildApp();
+  const response = await app.inject({ method: 'GET', url: '/ready' });
+
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(response.json(), { status: 'unavailable', checks: { database: 'down' } });
+
+  await app.close();
+});
+
+test('GET /ready проверяет БД и отвечает 200', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ ok: 1 }] })
+  } as unknown as Pool;
+  const app = buildApp({ pool });
+  const response = await app.inject({ method: 'GET', url: '/ready' });
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), { status: 'ready', checks: { database: 'ok' } });
+
+  await app.close();
+});
+
+test('GET /ready отвечает 503, если БД недоступна', async () => {
+  const pool = {
+    query: async () => {
+      throw new Error('connect ECONNREFUSED');
+    }
+  } as unknown as Pool;
+  const app = buildApp({ pool });
+  const response = await app.inject({ method: 'GET', url: '/ready' });
+
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(response.json(), { status: 'unavailable', checks: { database: 'down' } });
 
   await app.close();
 });

@@ -5,7 +5,10 @@ export interface Config {
   databaseUrl: string;
   jwtSecret: string;
   jwtExpiresIn: string;
+  logLevel: string;
 }
+
+const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const port = Number(env.PORT ?? '3000');
@@ -24,12 +27,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('DATABASE_URL не задан');
   }
 
+  const logLevel = env.LOG_LEVEL ?? 'info';
+  if (!(LOG_LEVELS as readonly string[]).includes(logLevel)) {
+    throw new Error(
+      `LOG_LEVEL должен быть одним из: ${LOG_LEVELS.join(', ')}, получено: ${logLevel}`
+    );
+  }
+
   return {
     nodeEnv,
     host: env.HOST ?? '127.0.0.1',
     port,
     databaseUrl,
     jwtSecret,
-    jwtExpiresIn: env.JWT_EXPIRES_IN ?? '24h'
+    jwtExpiresIn: env.JWT_EXPIRES_IN ?? '24h',
+    logLevel
   };
 }
