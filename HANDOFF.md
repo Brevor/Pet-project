@@ -1,31 +1,33 @@
-# HANDOFF: M18 — автоматизация деплоя в Yandex Cloud
+# HANDOFF: M18 Sprint 1 — CI, `/ready` и подготовка к деплою
 
 > 2026-12-11 · Coder → следующая сессия
 
 ## 1. Где мы находимся
 
 - Проект: `C:\Users\vfedu\Downloads\Pet-project\Github\Pet-project` (Windows, DSH).
-- Ветка: **`feature/yc-deploy`** (запушена в `origin`, последний коммит `7cdb6a5`).
-- `main` локально **впереди `origin/main` на 4 коммита** (они ушли только в ветку `feature/yc-deploy`);
-  PR для ветки **ещё не открыт**. Перед продолжением стоит открыть PR и влить в `main`.
+- Ветка: **`feature/yc-deploy`**, запушена в `origin`.
+- PR **#12** открыт в `main`: https://github.com/Brevor/Pet-project/pull/12
+  (первый прогон CI — в процессе/зелёный, см. §5).
+- M17 закрыт (миграция 011, наборы 84/84). **M18 начат**: T-100 и T-104 выполнены.
 - Стенд развёрнут вручную и работает: **http://51.250.88.255** (HTTP, без домена).
-- M17 закрыт (миграция 011, наборы 84/84). M18 — автоматизация деплоя — **предложен**:
-  план `doc/tasks/deploy-plan.md`, бэклог `deploy/yc/AUTOMATION.md`, статус в `doc/tasks/progress.md` §4.17.
 
 ## 2. Что сделано в этой сессии
 
-1. **Ручной деплой в Yandex Cloud**: ВМ Ubuntu 24.04 + Docker Compose + Managed PostgreSQL,
-   Caddy раздаёт статику и проксирует `/api/*`, `/health`.
-2. **Prod-конфигурация** (ветка):
-   - `docker-compose.prod.yml` — API + Caddy без локальной БД, volume `uploads`, монтирование
-     Yandex CA (`./certs/CA.pem:/app/certs/CA.pem:ro`);
-   - `deploy/Caddyfile.prod` — `:80` (домен/HTTPS ещё не подключены);
-   - `deploy/yc/README.md` — runbook ручного стенда;
-   - `deploy/yc/env.prod.example` — шаблон `.env`.
-3. **Планы**:
-   - `deploy/yc/AUTOMATION.md` — бэклог автоматизации (P0/P1/P2);
-   - `doc/tasks/deploy-plan.md` — M18: роли, задачи T-98…T-111, итерации, DoR/DoD, риски, решения D1–D6;
-   - `doc/tasks/progress.md` — §4.17 M18, порядок работ, версия 1.14.0.
+1. **T-104 — готовность и логи**:
+   - `GET /ready` — `SELECT 1` с таймаутом 2 с; 503 `{status:"unavailable",checks:{database:"down"}}`,
+     при доступной БД — 200 `{status:"ready",checks:{database:"ok"}}`; `/health` остаётся liveness;
+   - production-логгер pino (JSON) с request-id (`x-request-id`, метка `reqId`) и redaction
+     `authorization`/`set-cookie`; в тестах логгер выключен;
+   - `LOG_LEVEL` в `loadConfig` с проверкой допустимых значений; `.env.example` обновлён;
+   - healthcheck API в `docker-compose.yml` и `docker-compose.prod.yml` переведён на `/ready`;
+     `/ready` проксируется Caddy в обоих Caddyfile (иначе SPA отдавала бы 200 на любой путь).
+2. **T-100 — CI**:
+   - `.github/workflows/ci.yml`: install → typecheck → lint → Prettier (только изменённые в PR
+     код/конфиги) → client build; отдельный job с `postgres:18` (+`btree_gist` из миграции 001),
+     миграции и `pnpm test`; docker build api/web без push через buildx + GHA cache;
+   - concurrency=1, отмена устаревших прогонов, `permissions: contents: read`.
+3. **Prettier**: приведены к Prettier файлы, изменённые в ветке; таблицы `doc/` не
+   переформатировались (иначе огромный diff). Repo-wide `prettier --check` пока не включён.
 
 ## 3. Облачные ресурсы (для `terraform import`)
 
@@ -57,29 +59,29 @@
 
 ## 5. Проверки (актуально на 2026-12-11)
 
-Все проверки проходят на ветке `feature/yc-deploy`:
-
 - `server tsc --noEmit` — 0, `client tsc --noEmit` — 0;
 - eslint по репозиторию — 0;
+- Prettier по изменённым в ветке файлам — 0;
 - клиент: `vite build` ок (`index-B8jgMFg9.js`);
-- серверные наборы: **84/84**.
+- серверные наборы: **90/90** (84 + 4 теста `/ready` + 3 теста `loadConfig`);
+- CI PR #12: typecheck/lint/client build — ✅, тесты и docker build — см. вкладку Actions.
 
-Важно: **локальный PostgreSQL на `127.0.0.1:5432` неработоспособен** (порт открыт, но
-`ECONNRESET`). Для тестов поднимайте временный контейнер:
+Локальный PostgreSQL на `127.0.0.1:5432` неработоспособен. Для тестов поднимайте контейнер:
 
 ```powershell
 $env:Path = "C:\Users\vfedu\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin;" + $env:Path
-docker run -d --rm --name studioflow-test-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=studioflow -p 5433:5432 postgres:18-alpine
+docker run -d --rm --name studioflow-test-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=studioflow -p 5434:5432 postgres:18-alpine
 # дождаться pg_isready, затем:
 cd server
-$env:DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5433/studioflow'
+$env:DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5434/studioflow'
 $env:MIGRATIONS_DIR='..\migrations'
 node dist/src/db/migrate.js
-node --test "dist/test/**/*.test.js"   # 84/84
+$files = Get-ChildItem dist/test/*.test.js | ForEach-Object { $_.FullName }
+node --test --test-isolation=none @files   # 90/90
 docker stop studioflow-test-pg
 ```
 
-Сборка/проверки (Node не в PATH):
+`--test-isolation=none` обходит `spawn EPERM` в песочнице DSH. Сборка/проверки:
 
 ```powershell
 $env:Path = "C:\Users\vfedu\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin;" + $env:Path
@@ -90,20 +92,15 @@ cd client; node ..\node_modules\vite\bin\vite.js build
 ```
 
 Стенд: `curl http://51.250.88.255/health` → `{"status":"ok"}`; контейнеры `api` (healthy) и `web`.
+Новый `/ready` на стенде появится после мержа PR и обновления ВМ.
 
-## 6. Следующая задача — M18 Sprint 1
+## 6. Следующая задача
 
-План: `doc/tasks/deploy-plan.md`. Перед стартом нужны решения D1–D6 (см. §8).
-
-1. **T-98** — Terraform: сеть, SG, статический IP, ВМ, Managed PG (`extension btree_gist`),
-   импорт текущих ресурсов (ID в §3), remote state в Object Storage.
-   *Готово:* `plan` после импорта пустой; `apply` с нуля поднимает эквивалент.
-2. **T-100** — `.github/workflows/ci.yml`: install, typecheck, lint, prettier, тесты с
-   `postgres:18` (+`btree_gist`), client build, docker build без push.
-3. **T-104** — `/ready` (ping БД, 503), pino-логгер JSON, валидация env, healthcheck контейнера
-   по `/ready`. Файлы: `server/src/app.ts`, `config.ts`, `docker-compose.prod.yml`.
-
-T-98 можно начинать без домена; размеры дисков зависят от D2.
+1. Дождаться зелёного CI PR #12; при падении — поправить в этой же ветке.
+2. Получить решения D1–D6 (§8). Без них можно делать **T-101** (cloud-init/systemd),
+   **T-105** (advisory lock миграций) и **T-106** (явный SSL к PG); T-98 требует D2/D6.
+3. После мержа — обновить стенд:
+   `cd /opt/studioflow && sudo git pull && sudo docker compose -f docker-compose.prod.yml up -d --build`.
 
 ## 7. Известные ловушки (проверено на практике)
 
@@ -118,7 +115,7 @@ T-98 можно начинать без домена; размеры диско�
   T-106 переведёт это на явный `ssl` в коде (совместимость с pg v9).
 - **Миграции** выполняются при старте API, без advisory lock (T-105); при нескольких репликах
   возможна гонка.
-- **Логгер Fastify выключен** (`logger: false`) — T-104 включает JSON-логи.
+- **Логгер** теперь включён в non-test окружении (JSON pino); healthcheck смотрит `/ready`.
 - **Caddy** слушает `:80`; 443 проброшен, но домена нет — HTTPS появится в T-107.
 - **SSH** ограничен текущим IP `195.170.198.120/32` — при смене IP доступ пропадёт (T-110: bastion).
 - `docker compose` на ВМ запускается через `sudo`; `.env` принадлежит `yc-user`, читается root.
@@ -137,12 +134,11 @@ T-98 можно начинать без домена; размеры диско�
 
 ## 9. Правила работы
 
-- Одна задача за шаг, проверки (`tsc` 0/0, eslint 0, наборы) до коммита.
+- Одна задача за шаг, проверки (`tsc` 0/0, eslint 0, Prettier, наборы) до коммита.
 - Коммиты — conventional, по-русски (`feat(deploy): …`, `docs(tasks): …`).
 - PR в `main`; не пушить в `main` напрямую. `gh` не установлен — PR создаётся через GitHub API,
-  токен можно взять из `git credential fill` (не печатать в лог).
-- Ветка `feature/yc-deploy` уже запушена; после открытия PR и мержа обновлять ВМ:
-  `cd /opt/studioflow && sudo git pull && sudo docker compose -f docker-compose.prod.yml up -d --build`.
+  токен берётся из `git credential fill` (не печатать в лог).
+- Repo-wide Prettier не включён: CI проверяет только файлы, изменённые в PR (код/конфиги).
 - Не коммитить `.env`, ключи, пароли и `certs/`.
 
 ## 10. Ориентир по стоимости

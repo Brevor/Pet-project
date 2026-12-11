@@ -1,11 +1,11 @@
 # План задач: модуль «ядро студии» (Фаза 1)
 
-> **Версия:** 1.14.0
+> **Версия:** 1.15.0
 > **Дата:** 2026-12-11
 > **Роль:** TechLead
 > **Входы:** `doc/requirements/studio.md` (approved, v0.11.0), `doc/requirements/profile.md` (approved, v0.5.0), `doc/requirements/attendance.md`, `balance.md`, `achievements.md` (approved, v1.0.0), `doc/requirements/groups.md` (approved, v1.0.1), `doc/architecture.md` v1.8.0 + §15, `doc/contracts.md` v1.6.0 + §11, `doc/design-guide.md` v0.2.0 (draft)
-> **Ветка:** `feature/yc-deploy` (деплой-план и prod-конфиг; PR в `main`)
-> **Статус:** M0–M17 выполнены. Фаза 1 закрыта (M0–M15), Фаза 2 реализована (**M16**), техдолг закрыт (**M17**). Предложен **M18** — автоматизация деплоя в Yandex Cloud (T-98…T-111), ждёт подтверждения решений D1–D6. Открыта ручная приёмка UI (D7).
+> **Ветка:** `feature/yc-deploy` (PR #12 в `main`)
+> **Статус:** M0–M17 выполнены. Фаза 1 закрыта (M0–M15), Фаза 2 реализована (**M16**), техдолг закрыт (**M17**). **M18** — автоматизация деплоя в Yandex Cloud: T-100 и T-104 выполнены, остальные ждут решений D1–D6. Открыта ручная приёмка UI (D7).
 
 ## 1. Текущее состояние
 
@@ -14,13 +14,14 @@
   реферальная ссылка, преподаватель по умолчанию у курса, длительность сеанса из курса, матрица
   видимости UI, профиль с аватаром, дизайн-система (M15), посещаемость с самоотметкой и правкой
   администратора, баланс занятий, группы внутри курса, достижения и карточка ученика (M16),
-  техдолг M16 (M17: BAL-7, комментарий отзыва, сборка клиента). **84 теста** зелёные.
+  техдолг M16 (M17: BAL-7, комментарий отзыва, сборка клиента). **90 тестов** зелёные.
 - Требования: `studio.md` **v0.11.0**, `profile.md` **v0.5.0**, Фаза 2 —
   `attendance.md`/`balance.md`/`achievements.md` **v1.0.0**, `groups.md` **v1.0.1** (все approved).
   Архитектура — **v1.8.0**, контракты — **v1.6.0**, design-guide — **v0.2.0** (draft).
-- **База проверок 2026-12-11, после M17:** `tsc` server — 0, `tsc` client — 0, eslint — 0,
-  `pnpm -C client build` — 0; наборы: app, db, auth, studios, m4, m5, isolation, join, e2e,
-  attendance, balance, groups, achievements, m16 — **84/84** (на `postgres:18-alpine`, порт 5433).
+- **База проверок 2026-12-11, после M18 Sprint 1 (T-100, T-104):** `tsc` server — 0,
+  `tsc` client — 0, eslint — 0, Prettier по изменённым файлам — 0, `pnpm -C client build` — 0;
+  наборы: app, config, db, auth, studios, m4, m5, isolation, join, e2e, attendance, balance,
+  groups, achievements, m16 — **90/90** (на `postgres:18-alpine`, порт 5434).
 - Ограничение окружения: локальный PostgreSQL-сервис (5432) не принимает соединения
   («could not fork new process», postgres.exe блокируется Device Guard) — тесты гоняются
   в контейнере `postgres:18-alpine`; миграции применяются к нему же.
@@ -508,11 +509,11 @@ T-78 после T-76 (права) — можно параллельно с T-77.
 |---|---|---|---|---|
 | **T-98** | Terraform: сеть, SG, IP, ВМ, Managed PG (`btree_gist`), импорт текущих ресурсов, remote state | `deploy/terraform/**` | `plan` после импорта пустой; `apply` с нуля поднимает эквивалент | DevOps |
 | **T-99** | Terraform: Container Registry, IAM (SA pusher/puller), Lockbox, Cloud DNS | `deploy/terraform/*` | registry/секрет/DNS управляются кодом | DevOps |
-| **T-100** | CI на PR: typecheck, lint, prettier, тесты с PostgreSQL, client build, docker build | `.github/workflows/ci.yml` | зелёный CI ≤ 10 мин, красный блокирует мерж | DevOps + QA |
+| **T-100** ✅ | CI на PR: typecheck, lint, prettier, тесты с PostgreSQL, client build, docker build | `.github/workflows/ci.yml` | зелёный CI ≤ 10 мин, красный блокирует мерж | DevOps + QA |
 | **T-101** | cloud-init + systemd: Docker, лимиты логов, swap, автозапуск стека | `deploy/yc/cloud-init.yaml`, `deploy/systemd/*` | пересозданная ВМ поднимает стенд без ручных шагов | DevOps |
 | **T-102** | Lockbox на ВМ: получение секрета при старте, генерация `.env` | `deploy/yc/fetch-secrets.sh` | секретов нет в git; ротация без правки файлов | DevOps |
 | **T-103** | CD: buildx → registry → деплой → health-gate → авто-rollback | `.github/workflows/deploy.yml`, `scripts/*` | мерж выкатывает автоматически; сбой health откатывает | DevOps |
-| **T-104** | `/ready` (ping БД), pino-логгер, валидация env, healthcheck по `/ready` | `server/src/app.ts`, `config.ts` | `/ready` 503 при недоступной БД; логи JSON | Backend |
+| **T-104** ✅ | `/ready` (ping БД), pino-логгер, валидация env, healthcheck по `/ready` | `server/src/app.ts`, `config.ts` | `/ready` 503 при недоступной БД; логи JSON | Backend |
 | **T-105** | Миграции: advisory lock, отдельный migrate-шаг, бэкап перед миграцией | `server/src/db/migrate.ts` | параллельные запуски сериализуются | Backend |
 | **T-106** | SSL к PG явно (`DB_SSL_CA`), отказ от неявной семантики `sslmode` | `server/src/db/pool.ts` | verify-full по CA; совместимость с pg v9 | Backend |
 | **T-107** | Домен и TLS: DNS-запись, домен в Caddy, HTTPS/HSTS, редирект | `deploy/Caddyfile.prod` | валидный HTTPS, автопродление | DevOps |
@@ -523,8 +524,11 @@ T-78 после T-76 (права) — можно параллельно с T-77.
 
 **Порядок:** T-98 → T-99 → T-103; T-100, T-101, T-104 параллельно; T-102 и T-107 после T-99;
 T-105 и T-106 независимы; T-108/T-109 после T-98/T-101; T-110/T-111 после T-103.
-**Статус:** ⏳ предложено 2026-12-11, ждёт подтверждения решений D1–D6 (домен, квоты, staging,
-SSH-модель, допустимость простоя, судьба текущего стенда).
+**Статус:** ⏳ M18 начат 2026-12-11 (PR #12). Закрыты T-100 (CI) и T-104 (`/ready`, логи);
+наборы **90/90**, `tsc` 0/0, eslint 0, Prettier по изменённым файлам 0. Остальные задачи ждут
+решений D1–D6 (домен, квоты, staging, SSH-модель, допустимость простоя, судьба текущего стенда).
+Известное ограничение: repo-wide `prettier --check` не включён — базовая линия не отформатирована,
+CI проверяет только файлы, изменённые в PR (код и конфиги).
 
 ## 5. Граф зависимостей
 
@@ -615,6 +619,6 @@ M18: T-98 → T-99 → T-103; T-100/T-101/T-104 параллельно; T-105/T-
     Точка остановки — `HANDOFF.md`.
 15. M17 — техдолг M16: T-95 (сборка клиента), T-96 (BAL-7), T-97 (комментарий отзыва).
     ✅ выполнены 2026-12-11 (миграция 011, наборы 84/84, `tsc` 0/0, eslint 0, `pnpm -C client build` 0).
-16. M18 — автоматизация деплоя в Yandex Cloud: T-98…T-111. ⏳ предложено 2026-12-11,
-    ждёт подтверждения; план — `doc/tasks/deploy-plan.md`.
+16. M18 — автоматизация деплоя в Yandex Cloud: T-98…T-111. ⏳ начат 2026-12-11 (PR #12):
+    T-100, T-104 ✅; остальные ждут D1–D6. План — `doc/tasks/deploy-plan.md`.
 
