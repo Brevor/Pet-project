@@ -25,14 +25,14 @@ services:
       PORT: 3000
       HOST: 0.0.0.0
       MIGRATIONS_DIR: /app/migrations
-      JWT_SECRET: "${JWT_SECRET:-dev-compose-secret-change-me}"
-      JWT_EXPIRES_IN: "${JWT_EXPIRES_IN:-24h}"
+      JWT_SECRET: '${JWT_SECRET:-dev-compose-secret-change-me}'
+      JWT_EXPIRES_IN: '${JWT_EXPIRES_IN:-24h}'
       DATABASE_URL: postgres://${POSTGRES_USER:-studio}:${POSTGRES_PASSWORD:-studio}@db:5432/${POSTGRES_DB:-studioflow}
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/ready >/dev/null || exit 1']
       interval: 10s
       timeout: 3s
       retries: 5
@@ -51,5 +51,3 @@ services:
 
 volumes:
   pgdata:
-
-

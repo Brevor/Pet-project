@@ -1,4 +1,9 @@
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, {
+  LogController,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest
+} from 'fastify';
 import jwt from '@fastify/jwt';
 import type { Pool } from 'pg';
 import { AppError, errorBody } from './errors';
@@ -24,10 +29,31 @@ export interface BuildAppOptions {
   pool?: Pool;
   jwtSecret?: string;
   jwtExpiresIn?: string;
+  logger?: boolean;
+  logLevel?: string;
+}
+
+const READY_TIMEOUT_MS = 2000;
+
+async function pingDatabase(pool: Pool): Promise<void> {
+  const timeout = new Promise<never>((_resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('database ping timeout')), READY_TIMEOUT_MS);
+    timer.unref();
+  });
+  await Promise.race([pool.query('SELECT 1'), timeout]);
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
-  const app = Fastify({ logger: false });
+  const app = Fastify({
+    logger: options.logger
+      ? {
+          level: options.logLevel ?? 'info',
+          redact: ['req.headers.authorization', 'res.headers["set-cookie"]']
+        }
+      : false,
+    requestIdHeader: 'x-request-id',
+    logController: new LogController({ requestIdLogLabel: 'reqId' })
+  });
 
   app.register(jwt, { secret: options.jwtSecret ?? 'test-secret' });
 
@@ -46,6 +72,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
+
+  app.get('/ready', async (_request, reply) => {
+    if (!options.pool) {
+      return reply.code(503).send({ status: 'unavailable', checks: { database: 'down' } });
+    }
+
+    try {
+      await pingDatabase(options.pool);
+      return { status: 'ready', checks: { database: 'ok' } };
+    } catch {
+      return reply.code(503).send({ status: 'unavailable', checks: { database: 'down' } });
+    }
+  });
 
   if (options.pool) {
     const prefix = '/api/v1';
@@ -89,7 +128,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         status === 400
           ? 'Некорректное тело запроса: ожидается корректный JSON'
           : (error as Error).message;
-      return reply.status(422).send(errorBody('VALIDATION', message, { fields: { body: message } }));
+      return reply
+        .status(422)
+        .send(errorBody('VALIDATION', message, { fields: { body: message } }));
     }
 
     return reply.status(500).send(errorBody('INTERNAL', 'Внутренняя ошибка сервера'));
@@ -97,6 +138,3 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   return app;
 }
-
-
-

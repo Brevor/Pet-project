@@ -8,7 +8,9 @@ async function main(): Promise<void> {
   const app = buildApp({
     pool,
     jwtSecret: config.jwtSecret,
-    jwtExpiresIn: config.jwtExpiresIn
+    jwtExpiresIn: config.jwtExpiresIn,
+    logger: config.nodeEnv !== 'test',
+    logLevel: config.logLevel
   });
 
   const shutdown = async (): Promise<void> => {

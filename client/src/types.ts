@@ -142,6 +142,14 @@ export interface StudentAchievement {
   awardedAt: string;
   comment: string | null;
   revokedAt: string | null;
+  revokedComment: string | null;
+}
+
+export interface StudentBalance {
+  membershipId: string;
+  displayName: string | null;
+  email: string | null;
+  balance: number;
 }
 
 export interface BalanceOperation {

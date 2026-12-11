@@ -23,11 +23,7 @@ interface Pack {
  * на момент списания (раньше истекает — раньше расходуется), поэтому просроченные занятия исчезают
  * из остатка, но и списать их нельзя.
  */
-export async function computeBalance(
-  db: Db,
-  studioId: string,
-  membershipId: string
-): Promise<number> {
+async function studioToday(db: Db, studioId: string): Promise<string> {
   const today = await db.query<{ today: string }>(
     `SELECT (now() AT TIME ZONE timezone)::date::text AS today FROM studios WHERE id = $1`,
     [studioId]
@@ -36,18 +32,11 @@ export async function computeBalance(
   if (!todayValue) {
     throw new AppError(404, 'NOT_FOUND', 'Студия не найдена');
   }
+  return todayValue;
+}
 
-  const { rows } = await db.query<LedgerRow>(
-    `SELECT o.lessons,
-            o.expires_on::text AS expires_on,
-            (o.created_at AT TIME ZONE s.timezone)::date::text AS op_date
-       FROM lesson_balance_operations o
-       JOIN studios s ON s.id = o.studio_id
-      WHERE o.studio_id = $1 AND o.membership_id = $2
-      ORDER BY o.created_at, o.id`,
-    [studioId, membershipId]
-  );
-
+/** Остаток по журналу операций одного ученика на дату студии. */
+function balanceFromLedger(rows: LedgerRow[], today: string): number {
   const packs: Pack[] = [];
   for (const op of rows) {
     if (op.lessons > 0) {
@@ -62,16 +51,101 @@ export async function computeBalance(
     needed = consume(valid, needed);
 
     if (needed > 0) {
-      consume(
-        packs.filter((pack) => pack.remaining > 0).sort(byExpiry),
-        needed
-      );
+      consume(packs.filter((pack) => pack.remaining > 0).sort(byExpiry), needed);
     }
   }
 
   return packs
-    .filter((pack) => !isExpired(pack, todayValue))
+    .filter((pack) => !isExpired(pack, today))
     .reduce((sum, pack) => sum + pack.remaining, 0);
+}
+
+export async function computeBalance(
+  db: Db,
+  studioId: string,
+  membershipId: string
+): Promise<number> {
+  const todayValue = await studioToday(db, studioId);
+
+  const { rows } = await db.query<LedgerRow>(
+    `SELECT o.lessons,
+            o.expires_on::text AS expires_on,
+            (o.created_at AT TIME ZONE s.timezone)::date::text AS op_date
+       FROM lesson_balance_operations o
+       JOIN studios s ON s.id = o.studio_id
+      WHERE o.studio_id = $1 AND o.membership_id = $2
+      ORDER BY o.created_at, o.id`,
+    [studioId, membershipId]
+  );
+
+  return balanceFromLedger(rows, todayValue);
+}
+
+export interface StudentBalanceView {
+  membershipId: string;
+  displayName: string | null;
+  email: string | null;
+  balance: number;
+}
+
+interface StudentRow {
+  membership_id: string;
+  display_name: string | null;
+  email: string | null;
+}
+
+interface MembershipLedgerRow extends LedgerRow {
+  membership_id: string;
+}
+
+/** Список учеников студии с текущим остатком (BAL-7). */
+export async function listStudentBalances(
+  pool: Pool,
+  studioId: string
+): Promise<StudentBalanceView[]> {
+  const todayValue = await studioToday(pool, studioId);
+
+  const students = await pool.query<StudentRow>(
+    `SELECT m.id AS membership_id, u.display_name, u.email
+       FROM memberships m
+       JOIN users u ON u.id = m.user_id
+      WHERE m.studio_id = $1
+        AND m.status = 'active'
+        AND EXISTS (
+              SELECT 1 FROM membership_roles r
+               WHERE r.membership_id = m.id AND r.role = 'student')
+      ORDER BY coalesce(u.first_name, u.display_name, u.email)`,
+    [studioId]
+  );
+
+  const { rows } = await pool.query<MembershipLedgerRow>(
+    `SELECT o.membership_id,
+            o.lessons,
+            o.expires_on::text AS expires_on,
+            (o.created_at AT TIME ZONE s.timezone)::date::text AS op_date
+       FROM lesson_balance_operations o
+       JOIN studios s ON s.id = o.studio_id
+      WHERE o.studio_id = $1
+      ORDER BY o.created_at, o.id`,
+    [studioId]
+  );
+
+  const byMembership = new Map<string, LedgerRow[]>();
+  for (const row of rows) {
+    const list = byMembership.get(row.membership_id);
+    if (list) {
+      list.push(row);
+    } else {
+      byMembership.set(row.membership_id, [row]);
+    }
+  }
+
+  return students.rows.map((student) => ({
+    membershipId: student.membership_id,
+    displayName: student.display_name,
+    email: student.email,
+    balance: balanceFromLedger(byMembership.get(student.membership_id) ?? [], todayValue)
+  }));
 }
 
 function consume(packs: Pack[], needed: number): number {
@@ -101,11 +175,7 @@ function isExpired(pack: Pack, today: string): boolean {
   return pack.expiresOn !== null && pack.expiresOn < today;
 }
 
-async function lockMembership(
-  db: Db,
-  studioId: string,
-  membershipId: string
-): Promise<void> {
+async function lockMembership(db: Db, studioId: string, membershipId: string): Promise<void> {
   const { rowCount } = await db.query(
     `SELECT id FROM memberships WHERE studio_id = $1 AND id = $2 FOR UPDATE`,
     [studioId, membershipId]
@@ -133,10 +203,7 @@ export interface AttendanceBalanceInput {
 }
 
 /** Списывает занятие за сеанс; вызывается внутри транзакции отметки. */
-export async function chargeAttendanceLesson(
-  db: Db,
-  input: AttendanceBalanceInput
-): Promise<void> {
+export async function chargeAttendanceLesson(db: Db, input: AttendanceBalanceInput): Promise<void> {
   await lockMembership(db, input.studioId, input.membershipId);
   const net = await sessionBalance(db, input.studioId, input.membershipId, input.sessionId);
   if (net < 0) {

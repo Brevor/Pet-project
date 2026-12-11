@@ -603,3 +603,7 @@ JWT: `sub` (user id), `iat`, `exp` (24 ч). Студия в токен не за
 (owner, admin, curator, ученик — свой), `balance.write` (owner, admin), `achievements.write`
 (owner, admin, curator). Экраны: «Посещения»/«Достижения» у ученика, ростер и отметки у админа,
 «Балансы» и «Группы» в админ-части.
+
+Миграция 011 (M17): `student_achievements.revoke_comment` — причина отзыва хранится отдельно от
+комментария выдачи. Список учеников с остатком (`GET /studios/{id}/balances`, BAL-7) считается
+одним запросом журнала операций на студию, без N+1.

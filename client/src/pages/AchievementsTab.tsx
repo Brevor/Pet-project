@@ -35,9 +35,7 @@ export function AchievementsTab({
       .finally(() => setLoading(false));
   }, [studioId, membershipId, staffView]);
 
-  const freshCount = items.filter(
-    (item) => !item.revokedAt && isFresh(item.awardedAt)
-  ).length;
+  const freshCount = items.filter((item) => !item.revokedAt && isFresh(item.awardedAt)).length;
 
   return (
     <section className="card p-4 md:p-6">
@@ -95,15 +93,16 @@ export function AchievementsTab({
                     isFresh(item.awardedAt) && <Badge tone="brand">новое</Badge>
                   )}
                 </div>
-                {item.description && (
-                  <p className="mt-1 text-sm text-muted">{item.description}</p>
-                )}
+                {item.description && <p className="mt-1 text-sm text-muted">{item.description}</p>}
                 <p className="mt-2 text-xs text-faint">
                   Выдано {formatDate(item.awardedAt, timeZone)}
                   {item.eventDate ? ` · событие ${formatIsoDate(item.eventDate)}` : ''}
                   {item.revokedAt ? ` · отозвано ${formatDate(item.revokedAt, timeZone)}` : ''}
                 </p>
                 {item.comment && <p className="mt-1 text-xs text-faint">«{item.comment}»</p>}
+                {item.revokedAt && item.revokedComment && (
+                  <p className="mt-1 text-xs text-faint">Причина отзыва: «{item.revokedComment}»</p>
+                )}
               </li>
             ))}
           </ul>

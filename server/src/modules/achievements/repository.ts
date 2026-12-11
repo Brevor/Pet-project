@@ -176,6 +176,7 @@ export interface StudentAchievementView {
   awardedAt: string;
   comment: string | null;
   revokedAt: string | null;
+  revokedComment: string | null;
   awardedByName: string | null;
   revokedByName: string | null;
 }
@@ -189,6 +190,7 @@ interface StudentAchievementRow {
   awarded_at: Date;
   comment: string | null;
   revoked_at: Date | null;
+  revoke_comment: string | null;
   awarded_by_name: string | null;
   revoked_by_name: string | null;
 }
@@ -203,6 +205,7 @@ function toStudentAchievement(row: StudentAchievementRow): StudentAchievementVie
     awardedAt: row.awarded_at.toISOString(),
     comment: row.comment,
     revokedAt: row.revoked_at ? row.revoked_at.toISOString() : null,
+    revokedComment: row.revoke_comment,
     awardedByName: row.awarded_by_name,
     revokedByName: row.revoked_by_name
   };
@@ -222,6 +225,7 @@ export async function listStudentAchievements(
             a.event_date::text AS event_date,
             sa.awarded_at,
             sa.comment,
+            sa.revoke_comment,
             sa.revoked_at,
             coalesce(au.display_name, au.email) AS awarded_by_name,
             coalesce(ru.display_name, ru.email) AS revoked_by_name
@@ -251,6 +255,7 @@ async function findAward(
             a.event_date::text AS event_date,
             sa.awarded_at,
             sa.comment,
+            sa.revoke_comment,
             sa.revoked_at,
             coalesce(au.display_name, au.email) AS awarded_by_name,
             coalesce(ru.display_name, ru.email) AS revoked_by_name
@@ -305,7 +310,7 @@ export async function revokeAchievement(
 ): Promise<void> {
   const result = await pool.query(
     `UPDATE student_achievements
-        SET revoked_at = now(), revoked_by = $4, comment = COALESCE($5, comment)
+        SET revoked_at = now(), revoked_by = $4, revoke_comment = $5
       WHERE studio_id = $1 AND membership_id = $2 AND id = $3 AND revoked_at IS NULL`,
     [studioId, membershipId, awardId, actorUserId, reason]
   );
